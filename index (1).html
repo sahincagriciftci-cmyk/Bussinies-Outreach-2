@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OutreachPro — Business Analyzer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #050810; color: #e2e8f0; font-family: Georgia, serif; min-height: 100vh; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes gridMove { from { transform: translateY(0); } to { transform: translateY(40px); } }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+    .grid-bg { position: fixed; inset: 0; background-image: linear-gradient(rgba(59,130,246,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(59,130,246,0.03) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; animation: gridMove 8s linear infinite alternate; }
+    .glow { position: fixed; top: 20%; left: 50%; transform: translateX(-50%); width: 600px; height: 300px; background: radial-gradient(ellipse, rgba(59,130,246,0.08) 0%, transparent 70%); pointer-events: none; }
+    .input-field { width: 100%; padding: 12px 16px; background: #0d1117; border: 1px solid #1e2a3a; border-radius: 8px; color: #e2e8f0; font-size: 0.95rem; font-family: Georgia, serif; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+    .input-field:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+    select.input-field { appearance: none; cursor: pointer; }
+    .btn-primary { width: 100%; padding: 14px; border-radius: 8px; border: none; background: linear-gradient(135deg, #1d4ed8, #3b82f6); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; letter-spacing: 1px; transition: all 0.2s; font-family: Georgia, serif; }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 25px rgba(59,130,246,0.3); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .card { background: #0a0f1a; border: 1px solid #1e2a3a; border-radius: 16px; padding: 28px; margin-bottom: 20px; }
+    .label { display: block; font-size: 0.75rem; color: #64748b; margin-bottom: 6px; letter-spacing: 1px; text-transform: uppercase; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .section-title { color: #3b82f6; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 2px; margin: 0 0 16px; }
+    .weakness-card { background: #0d1117; border: 1px solid #1e2a3a; border-radius: 10px; padding: 16px; margin-bottom: 12px; border-left: 3px solid; animation: fadeUp 0.4s ease; }
+    .badge { font-size: 0.7rem; padding: 2px 10px; border-radius: 10px; text-transform: uppercase; letter-spacing: 1px; }
+    .benchmark-box { background: #050810; border-radius: 6px; padding: 6px 10px; margin-top: 8px; }
+    .email-box { background: #050810; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .btn-secondary { padding: 12px; border-radius: 8px; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: all 0.2s; font-family: Georgia, serif; }
+    .step-line { width: 80px; height: 1px; margin: 0 8px 20px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="glow"></div>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+    const SECTORS = ["Restaurant / Cafe","Beauty / Hair Salon","Legal / Law Firm","Health / Clinic","Real Estate","E-commerce","Fitness / Gym","Hotel / Accommodation","Other"];
+    const STEPS = ["Enter Info", "Analysis", "Send Email"];
+
+    function App() {
+      const [step, setStep] = useState(0);
+      const [loading, setLoading] = useState(false);
+      const [form, setForm] = useState({ businessName:"", sector:"", city:"", website:"", googleRating:"", instagram:"", yourName:"", yourService:"", yourEmail:"" });
+      const [analysis, setAnalysis] = useState(null);
+      const [error, setError] = useState(null);
+      const [copied, setCopied] = useState(false);
+
+      const upd = (k, v) => setForm(f => ({...f, [k]: v}));
+
+      const scoreColor = s => s >= 70 ? "#22c55e" : s >= 40 ? "#f59e0b" : "#ef4444";
+      const sevColor = s => ({ high: "#ef4444", medium: "#f59e0b", low: "#22c55e" }[s] || "#888");
+
+      const analyze = async () => {
+        setLoading(true); setError(null);
+        const prompt = `You are a friendly digital marketing expert who genuinely loves helping local businesses grow. You're NOT a pushy salesperson — you're more like that knowledgeable friend who notices something and can't help but reach out.
+
+Business Details:
+- Name: ${form.businessName}
+- Sector: ${form.sector}
+- City: ${form.city}
+- Website: ${form.website || "No website found"}
+- Google Rating: ${form.googleRating || "Not checked"}/5
+- Instagram: ${form.instagram || "No Instagram found"}
+- Sender: ${form.yourName}
+- Service: ${form.yourService}
+
+Perform a digital audit on: website presence, social media activity, Google visibility, and competitive gap.
+
+EMAIL RULES — Write like a helpful friend, not a salesperson:
+- Open casually with something specific you noticed — show you actually looked at them
+- Be warm, direct, human — use contractions (I'm, you're, it's)
+- Explain the problem in plain language — "you might be losing customers to competitors showing up on Google first"
+- Show empathy — they're busy, you get it
+- Make the offer feel like a friendly suggestion, not a pitch
+- End with zero-pressure CTA: "Would it be okay if I sent over a few quick ideas?" or "Happy to jump on a quick 10-min call — no commitment at all"
+- NEVER use: "I hope this email finds you well", "I wanted to reach out", "leverage", "synergy", "solutions", "utilize", "Best regards"
+- Sign off with: "Cheers," or "Talk soon," or "Hope to hear from you!"
+- Length: 150-175 words. Short punchy paragraphs.
+
+Respond ONLY with valid JSON, no markdown, no backticks:
+{
+  "weaknesses": [{"icon":"emoji","title":"title","description":"2 sentence impact explanation","severity":"high/medium/low","benchmark":"industry comparison"}],
+  "score": 0,
+  "scoreBreakdown": {"website":0,"socialMedia":0,"googlePresence":0},
+  "emailSubject": "subject under 50 chars",
+  "emailBody": "full friendly email",
+  "keyInsight": "sharp one-liner about biggest missed opportunity",
+  "estimatedImpact": "one sentence on potential growth"
+}`;
+
+        try {
+          const res = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: 1200, messages: [{ role: "user", content: prompt }] })
+          });
+          const data = await res.json();
+          const text = data.content.map(i => i.text || "").join("");
+          const parsed = JSON.parse(text.replace(/```json|```/g, "").trim());
+          setAnalysis(parsed);
+          setStep(1);
+        } catch(e) {
+          setError("Analysis failed. Please try again.");
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const openGmail = () => {
+        const s = encodeURIComponent(analysis.emailSubject);
+        const b = encodeURIComponent(analysis.emailBody);
+        const to = encodeURIComponent(form.yourEmail || "");
+        window.open(`https://mail.google.com/mail/?view=cm&to=${to}&su=${s}&body=${b}`, "_blank");
+        setStep(2);
+      };
+
+      const copy = () => {
+        navigator.clipboard.writeText(`Subject: ${analysis.emailSubject}\n\n${analysis.emailBody}`);
+        setCopied(true); setTimeout(() => setCopied(false), 2000);
+      };
+
+      const reset = () => { setStep(0); setAnalysis(null); setError(null); setForm({ businessName:"", sector:"", city:"", website:"", googleRating:"", instagram:"", yourName:"", yourService:"", yourEmail:"" }); };
+
+      return (
+        <div style={{ maxWidth: 700, margin: "0 auto", padding: "40px 20px 80px", position: "relative" }}>
+
+          {/* Header */}
+          <div style={{ textAlign: "center", marginBottom: 40, animation: "fadeUp 0.6s ease" }}>
+            <div style={{ display: "inline-block", background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.2)", borderRadius: 20, padding: "6px 16px", fontSize: "0.75rem", letterSpacing: "3px", color: "#3b82f6", marginBottom: 16, textTransform: "uppercase" }}>Lead Generation Tool</div>
+            <h1 style={{ fontSize: "clamp(1.8rem, 4vw, 2.8rem)", fontWeight: 900, margin: "0 0 8px", background: "linear-gradient(135deg, #fff 0%, #94a3b8 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", letterSpacing: "-1px" }}>OutreachPro</h1>
+            <p style={{ color: "#475569", fontSize: "0.95rem" }}>Analyze businesses → Generate friendly emails → Send via Gmail</p>
+          </div>
+
+          {/* Steps */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 36 }}>
+            {STEPS.map((s, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+                  <div style={{ width: 32, height: 32, borderRadius: "50%", background: i <= step ? "#3b82f6" : "#1e2a3a", border: `2px solid ${i <= step ? "#3b82f6" : "#1e2a3a"}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.8rem", fontWeight: 700, color: i <= step ? "#fff" : "#475569", transition: "all 0.3s" }}>
+                    {i < step ? "✓" : i + 1}
+                  </div>
+                  <span style={{ fontSize: "0.7rem", color: i <= step ? "#3b82f6" : "#475569", letterSpacing: "1px", textTransform: "uppercase" }}>{s}</span>
+                </div>
+                {i < STEPS.length - 1 && <div style={{ width: 60, height: 1, background: i < step ? "#3b82f6" : "#1e2a3a", margin: "0 8px 20px", transition: "background 0.3s" }} />}
+              </div>
+            ))}
+          </div>
+
+          {/* STEP 0 */}
+          {step === 0 && (
+            <div style={{ animation: "fadeUp 0.5s ease" }}>
+              <div className="card">
+                <p className="section-title">📋 Business Information</p>
+                <div className="grid-2">
+                  <div><label className="label">Business Name *</label><input className="input-field" placeholder="e.g. Cafe Roma" value={form.businessName} onChange={e => upd("businessName", e.target.value)} /></div>
+                  <div><label className="label">City *</label><input className="input-field" placeholder="e.g. Istanbul" value={form.city} onChange={e => upd("city", e.target.value)} /></div>
+                </div>
+                <div style={{ marginBottom: 14 }}>
+                  <label className="label">Sector *</label>
+                  <select className="input-field" value={form.sector} onChange={e => upd("sector", e.target.value)}>
+                    <option value="">Select sector...</option>
+                    {SECTORS.map(s => <option key={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div className="grid-2">
+                  <div><label className="label">Website</label><input className="input-field" placeholder="Leave blank if none" value={form.website} onChange={e => upd("website", e.target.value)} /></div>
+                  <div><label className="label">Google Rating</label><input className="input-field" placeholder="e.g. 3.2" value={form.googleRating} onChange={e => upd("googleRating", e.target.value)} /></div>
+                </div>
+                <div style={{ marginBottom: 14 }}>
+                  <label className="label">Instagram</label>
+                  <input className="input-field" placeholder="@handle or leave blank" value={form.instagram} onChange={e => upd("instagram", e.target.value)} />
+                </div>
+                <div style={{ marginBottom: 14 }}>
+                  <label className="label">Business Email (to send to)</label>
+                  <input className="input-field" placeholder="their@email.com" value={form.yourEmail} onChange={e => upd("yourEmail", e.target.value)} />
+                </div>
+              </div>
+
+              <div className="card">
+                <p className="section-title">👤 Your Information</p>
+                <div className="grid-2">
+                  <div><label className="label">Your Name *</label><input className="input-field" placeholder="Your Full Name" value={form.yourName} onChange={e => upd("yourName", e.target.value)} /></div>
+                  <div><label className="label">Service You Offer *</label><input className="input-field" placeholder="e.g. Social Media Management" value={form.yourService} onChange={e => upd("yourService", e.target.value)} /></div>
+                </div>
+              </div>
+
+              {error && <div style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 8, padding: 12, color: "#ef4444", textAlign: "center", marginBottom: 16 }}>{error}</div>}
+
+              <button className="btn-primary" onClick={analyze} disabled={loading || !form.businessName || !form.sector || !form.city || !form.yourName || !form.yourService}>
+                {loading
+                  ? <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}><span style={{ display: "inline-block", width: 16, height: 16, border: "2px solid #fff3", borderTop: "2px solid #fff", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />ANALYZING...</span>
+                  : "🔍 ANALYZE & GENERATE EMAIL"
+                }
+              </button>
+            </div>
+          )}
+
+          {/* STEP 1 */}
+          {step === 1 && analysis && (
+            <div style={{ animation: "fadeUp 0.5s ease" }}>
+              {/* Score */}
+              <div className="card">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+                  <div>
+                    <p className="section-title">DIGITAL PRESENCE SCORE</p>
+                    <div style={{ fontSize: "3.5rem", fontWeight: 900, color: scoreColor(analysis.score), lineHeight: 1 }}>
+                      {analysis.score}<span style={{ fontSize: "1.2rem", color: "#475569" }}>/100</span>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <p style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 8 }}>BREAKDOWN</p>
+                    {analysis.scoreBreakdown && Object.entries(analysis.scoreBreakdown).map(([k, v]) => (
+                      <div key={k} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, justifyContent: "flex-end" }}>
+                        <span style={{ fontSize: "0.75rem", color: "#475569" }}>{k === "website" ? "Website" : k === "socialMedia" ? "Social" : "Google"}</span>
+                        <div style={{ width: 60, height: 4, background: "#1e2a3a", borderRadius: 2 }}>
+                          <div style={{ height: "100%", width: `${v}%`, background: scoreColor(v), borderRadius: 2 }} />
+                        </div>
+                        <span style={{ fontSize: "0.75rem", color: scoreColor(v), fontWeight: 700, minWidth: 28 }}>{v}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ height: 6, background: "#1e2a3a", borderRadius: 3, marginBottom: 16 }}>
+                  <div style={{ height: "100%", width: `${analysis.score}%`, background: scoreColor(analysis.score), borderRadius: 3, transition: "width 1s ease" }} />
+                </div>
+                <p style={{ color: "#94a3b8", fontSize: "0.88rem", fontStyle: "italic", marginBottom: 10 }}>💡 "{analysis.keyInsight}"</p>
+                {analysis.estimatedImpact && (
+                  <div style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.15)", borderRadius: 8, padding: "10px 14px" }}>
+                    <span style={{ color: "#3b82f6", fontSize: "0.8rem" }}>📈 {analysis.estimatedImpact}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Weaknesses */}
+              <div style={{ marginBottom: 20 }}>
+                <p className="section-title">⚠️ IDENTIFIED WEAKNESSES</p>
+                {analysis.weaknesses?.map((w, i) => (
+                  <div key={i} className="weakness-card" style={{ borderLeftColor: sevColor(w.severity) }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                      <span style={{ fontSize: "1.3rem" }}>{w.icon}</span>
+                      <span style={{ fontWeight: 700 }}>{w.title}</span>
+                      <span className="badge" style={{ marginLeft: "auto", background: `${sevColor(w.severity)}22`, color: sevColor(w.severity) }}>{w.severity}</span>
+                    </div>
+                    <p style={{ color: "#94a3b8", fontSize: "0.85rem", lineHeight: 1.5, marginBottom: 6 }}>{w.description}</p>
+                    {w.benchmark && (
+                      <div className="benchmark-box">
+                        <span style={{ color: "#475569", fontSize: "0.75rem" }}>📊 {w.benchmark}</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Email */}
+              <div className="card">
+                <p className="section-title">📧 GENERATED EMAIL</p>
+                <div className="email-box">
+                  <p style={{ color: "#64748b", fontSize: "0.75rem", marginBottom: 4, letterSpacing: "1px" }}>SUBJECT:</p>
+                  <p style={{ color: "#e2e8f0", fontWeight: 700, marginBottom: 16 }}>{analysis.emailSubject}</p>
+                  <p style={{ color: "#64748b", fontSize: "0.75rem", marginBottom: 4, letterSpacing: "1px" }}>BODY:</p>
+                  <p style={{ color: "#94a3b8", lineHeight: 1.7, fontSize: "0.9rem", whiteSpace: "pre-wrap" }}>{analysis.emailBody}</p>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <button className="btn-secondary" onClick={copy} style={{ border: "1px solid #1e2a3a", background: copied ? "rgba(34,197,94,0.1)" : "#0d1117", color: copied ? "#22c55e" : "#94a3b8" }}>
+                    {copied ? "✅ COPIED!" : "📋 COPY"}
+                  </button>
+                  <button className="btn-secondary" onClick={openGmail} style={{ border: "none", background: "linear-gradient(135deg, #1d4ed8, #3b82f6)", color: "#fff" }}>
+                    📨 OPEN IN GMAIL
+                  </button>
+                </div>
+              </div>
+
+              <button onClick={reset} style={{ width: "100%", padding: 12, borderRadius: 8, border: "1px solid #1e2a3a", background: "transparent", color: "#475569", cursor: "pointer", fontSize: "0.9rem", fontFamily: "Georgia, serif" }}
+                onMouseEnter={e => { e.target.style.borderColor="#3b82f6"; e.target.style.color="#3b82f6"; }}
+                onMouseLeave={e => { e.target.style.borderColor="#1e2a3a"; e.target.style.color="#475569"; }}
+              >🔄 ANALYZE NEW BUSINESS</button>
+            </div>
+          )}
+
+          {/* STEP 2 */}
+          {step === 2 && (
+            <div style={{ animation: "fadeUp 0.5s ease", textAlign: "center" }}>
+              <div style={{ background: "#0a0f1a", border: "1px solid rgba(34,197,94,0.2)", borderRadius: 16, padding: "48px 28px" }}>
+                <div style={{ fontSize: "4rem", marginBottom: 16 }}>🎯</div>
+                <h2 style={{ fontSize: "1.8rem", fontWeight: 900, marginBottom: 8, color: "#22c55e" }}>Gmail Opened!</h2>
+                <p style={{ color: "#64748b", marginBottom: 32 }}>Your email draft is ready in Gmail. Just hit send!</p>
+                <button className="btn-primary" onClick={reset}>🔄 ANALYZE NEW BUSINESS</button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById("root"));
+  </script>
+</body>
+</html>
